@@ -50,6 +50,9 @@ namespace Thetis
 
         private TabPage tpAppearanceKainos;
         private ComboBoxTS comboKainosLayout, comboKainosUIScale, comboKainosBackdropLogo;
+        private ComboBoxTS comboKainos3DStyle;
+        private NumericUpDownTS udKainos3DDepth, udKainos3DFade, udKainos3DPeak, udKainos3DValley, udKainos3DColourStart, udKainos3DColourEnd;
+        private bool _kainos3DUIUpdating;
         private CheckBoxTS chkKainosBackdrop, chkKainosPanColours;
         // saved with the options: which right-column tabs are on, and the METERS tab's meter container
         private ComboBoxTS comboKainosFlagOpacity, comboKainosWheel;
@@ -176,6 +179,52 @@ namespace Thetis
             tpAppearanceKainos.Controls.Add(txtKainosFlags);
             tpAppearanceKainos.Controls.Add(grpPan);
 
+            // the 3D stacked-trace panadapter's styles (displayKainos.cs; also on the 3D button's right-click
+            // menu under the panadapter). The adjustments belong to the style chosen here, and are remembered
+            // for that style alone. Only the panadapter's own area changes.
+            GroupBoxTS grp3D = new GroupBoxTS { Name = "grpKainos3DStyle", Text = "3D panadapter style (the 3D button under the panadapter)", Location = new Point(8, 314), Size = new Size(430, 196) };
+            comboKainos3DStyle = new ComboBoxTS { Name = "comboKainos3DStyle", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(100, 22), Size = new Size(180, 21) };
+            comboKainos3DStyle.Items.AddRange(Display.Kainos3DStyleNames);
+            comboKainos3DStyle.SelectedIndex = 0;
+            toolTip1.SetToolTip(comboKainos3DStyle, "The look of the 3D stacked-trace panadapter: its backdrop, trace colours and ridge fill.\r\n" +
+                "Boston Spaceship puts the whole red-hot guitar-ship picture behind the traces.\r\n" +
+                "Choosing a style here turns 3D on; the 3D button under the panadapter turns it off again.");
+            comboKainos3DStyle.SelectedIndexChanged += (s, e) =>
+            {
+                if (initializing || _kainos3DUIUpdating) return;
+                Display.Kainos3DStyle = comboKainos3DStyle.SelectedIndex;
+                Display.Kainos3D = true;
+                kainos3DStyleToControls();
+                console.kainos3DSave();
+            };
+            grp3D.Controls.Add(avLabel("Style", 14, 25));
+            grp3D.Controls.Add(comboKainos3DStyle);
+            Func<string, int, int, int, int, string, NumericUpDownTS> makeUd = (name, x, y, lo, hi, tip) =>
+            {
+                NumericUpDownTS ud = new NumericUpDownTS { Name = name, Location = new Point(x, y), Size = new Size(64, 21), Minimum = lo, Maximum = hi, Increment = 1 };
+                toolTip1.SetToolTip(ud, tip);
+                ud.ValueChanged += (s, e) => { if (!initializing && !_kainos3DUIUpdating) kainos3DControlsToStyle(); };
+                grp3D.Controls.Add(ud);
+                return ud;
+            };
+            grp3D.Controls.Add(avLabel("Depth (traces)", 14, 55));
+            udKainos3DDepth = makeUd("udKainos3DDepth", 120, 52, 5, 100, "How many past traces stack back into the screen, for this style.");
+            grp3D.Controls.Add(avLabel("Fade %", 210, 55));
+            udKainos3DFade = makeUd("udKainos3DFade", 280, 52, 0, 100, "How strongly the stack fades into the distance, for this style.");
+            grp3D.Controls.Add(avLabel("Peak height %", 14, 85));
+            udKainos3DPeak = makeUd("udKainos3DPeak", 120, 82, 25, 250, "How tall signals rise in the stack, measured from the noise floor, for this style.");
+            grp3D.Controls.Add(avLabel("Valley dB", 210, 85));
+            udKainos3DValley = makeUd("udKainos3DValley", 280, 82, -30, 30, "Lifts or drops the noise floor (the valleys) in the stack, for this style.");
+            grp3D.Controls.Add(avLabel("Colour starts %", 14, 115));
+            udKainos3DColourStart = makeUd("udKainos3DColourStart", 120, 112, 0, 90, "Where the trace colours start in the waterfall colour range, for this style.\r\nThe waterfall's own gradient settings are unchanged.");
+            grp3D.Controls.Add(avLabel("Colour ends %", 210, 115));
+            udKainos3DColourEnd = makeUd("udKainos3DColourEnd", 280, 112, 10, 100, "Where the trace colours reach their strongest, for this style.");
+            LabelTS note3D = avLabel("Each style keeps its own adjustments. Right-click the 3D button under the panadapter for the same choices while you watch it.", 14, 146);
+            note3D.AutoSize = false;
+            note3D.Size = new Size(404, 40);
+            grp3D.Controls.Add(note3D);
+            tpAppearanceKainos.Controls.Add(grp3D);
+
             txtKainosColumnTabs = new TextBoxTS { Name = "txtKainosColumnTabs", Visible = false, Text = "meters,band" };
             txtKainosMeterId = new TextBoxTS { Name = "txtKainosMeterId", Visible = false, Text = "" };
             txtKainosMeterType = new TextBoxTS { Name = "txtKainosMeterType", Visible = false, Text = "ANANMM" };
@@ -251,6 +300,35 @@ namespace Thetis
             }
         }
 
+        // the 3D style controls above <-> Display's per-style adjustments (displayKainos.cs)
+        private void kainos3DStyleToControls()
+        {
+            if (comboKainos3DStyle == null) return;
+            _kainos3DUIUpdating = true;
+            try
+            {
+                comboKainos3DStyle.SelectedIndex = Display.Kainos3DStyle;
+                udKainos3DDepth.Value = Display.Kainos3DDepth;
+                udKainos3DFade.Value = Display.Kainos3DFade;
+                udKainos3DPeak.Value = Display.Kainos3DPeak;
+                udKainos3DValley.Value = Display.Kainos3DValley;
+                udKainos3DColourStart.Value = Display.Kainos3DColourStart;
+                udKainos3DColourEnd.Value = Display.Kainos3DColourEnd;
+            }
+            finally { _kainos3DUIUpdating = false; }
+        }
+
+        private void kainos3DControlsToStyle()
+        {
+            Display.Kainos3DDepth = (int)udKainos3DDepth.Value;
+            Display.Kainos3DFade = (int)udKainos3DFade.Value;
+            Display.Kainos3DPeak = (int)udKainos3DPeak.Value;
+            Display.Kainos3DValley = (int)udKainos3DValley.Value;
+            Display.Kainos3DColourStart = (int)udKainos3DColourStart.Value;
+            Display.Kainos3DColourEnd = (int)udKainos3DColourEnd.Value;
+            console.kainos3DSave();
+        }
+
         // called from ForceAllEvents at startup, and when the setting changes
         private bool _kainosVstLoaded;
 
@@ -318,6 +396,7 @@ namespace Thetis
                 console.CwMacrosLoaded();
                 console.Kainos3DSettings = txtKainos3D.Text;
                 console.Kainos3DLoad();
+                kainos3DStyleToControls();
                 console.KainosSpotSettings = txtKainosSpots.Text;
                 console.KainosSpotsLoad();
                 console.KainosKiwiSettings = txtKainosKiwi.Text;
