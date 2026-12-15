@@ -1142,6 +1142,7 @@
     </Compile>
     <None Include="Resources\thetis-logo2.png" />
     <None Include="Resources\kainos-splash.png" />
+    <None Include="Resources\kainos-boston-spaceship.jpg" />
     <None Include="Resources\ob_power.png" />
     <None Include="Resources\ob_circle.png" />
     <None Include="Resources\ob_square.png" />
