@@ -203,10 +203,98 @@ namespace Thetis
         // since the old traces no longer line up.
 
         public static bool Kainos3D = false;
-        public static int Kainos3DDepth = 40;           // traces in the stack
         public static int Kainos3DRate = 10;            // traces taken a second
         public static float Kainos3DHeight = 0.35f;     // how far up the stack reaches, as part of the panadapter's height
-        public static bool Kainos3DWaterfallColours = true;     // the lines in the waterfall's colours by strength (or Kainos ice)
+        public static bool Kainos3DWaterfallColours = true;     // style gradient by strength (or the style's single line colour)
+
+        // ---- 3D panadapter styles (Mark's six, Dec 2026): a style is a backdrop, a trace gradient and a
+        // ridge fill; the adjustments below are kept per style, so tuning one never spoils another.
+        // Only the panadapter's own area is drawn differently: no control, meter or button changes.
+        public const int Kainos3DStyleCount = 6;
+        public const int Kainos3DStyleBoston = 1;
+        public static readonly string[] Kainos3DStyleNames =
+            { "Broadcast Blue", "Boston Spaceship", "Rainbow Ridge", "Daylight Lab", "Glacier Ice", "Ultraviolet" };
+        private static int _kainos3DStyle = 0;
+        public static int Kainos3DStyle
+        {
+            get { return _kainos3DStyle; }
+            set { _kainos3DStyle = Math.Max(0, Math.Min(Kainos3DStyleCount - 1, value)); }
+        }
+
+        // per-style adjustments: depth (traces), fade (%), peak height (%), valley level (dB shift of the
+        // noise floor in the stack), colour start / colour end (% of the waterfall colour range)
+        public static readonly int[] Kainos3DStyleDepth = { 40, 40, 40, 32, 48, 40 };
+        public static readonly int[] Kainos3DStyleFade = { 85, 70, 85, 75, 90, 85 };
+        public static readonly int[] Kainos3DStylePeak = { 100, 100, 100, 100, 100, 100 };
+        public static readonly int[] Kainos3DStyleValley = { 0, 0, 0, 0, 0, 0 };
+        public static readonly int[] Kainos3DStyleColourStart = { 0, 0, 0, 0, 0, 0 };
+        public static readonly int[] Kainos3DStyleColourEnd = { 100, 100, 100, 100, 100, 100 };
+
+        private static int k3dClamp(int v, int lo, int hi) { return Math.Max(lo, Math.Min(hi, v)); }
+        public static int Kainos3DDepth    // traces in the stack, for the style in use
+        {
+            get { return Kainos3DStyleDepth[_kainos3DStyle]; }
+            set { Kainos3DStyleDepth[_kainos3DStyle] = k3dClamp(value, 5, 100); }
+        }
+        public static int Kainos3DFade
+        {
+            get { return Kainos3DStyleFade[_kainos3DStyle]; }
+            set { Kainos3DStyleFade[_kainos3DStyle] = k3dClamp(value, 0, 100); }
+        }
+        public static int Kainos3DPeak
+        {
+            get { return Kainos3DStylePeak[_kainos3DStyle]; }
+            set { Kainos3DStylePeak[_kainos3DStyle] = k3dClamp(value, 25, 250); }
+        }
+        public static int Kainos3DValley
+        {
+            get { return Kainos3DStyleValley[_kainos3DStyle]; }
+            set { Kainos3DStyleValley[_kainos3DStyle] = k3dClamp(value, -30, 30); }
+        }
+        public static int Kainos3DColourStart
+        {
+            get { return Kainos3DStyleColourStart[_kainos3DStyle]; }
+            set { Kainos3DStyleColourStart[_kainos3DStyle] = k3dClamp(value, 0, 90); }
+        }
+        public static int Kainos3DColourEnd
+        {
+            get { return Kainos3DStyleColourEnd[_kainos3DStyle]; }
+            set { Kainos3DStyleColourEnd[_kainos3DStyle] = k3dClamp(value, 10, 100); }
+        }
+
+        // each style's trace gradient, noise floor (0) to strongest signal (1)
+        private static readonly float[][] K3DStyleStopPos =
+        {
+            new[] { 0f, 0.35f, 0.65f, 0.85f, 1f },                                   // Broadcast Blue
+            new[] { 0f, 0.35f, 0.65f, 0.85f, 1f },                                   // Boston: ice over the ship
+            new[] { 0f, 2f / 9, 3f / 9, 4f / 9, 5f / 9, 7f / 9, 8f / 9, 1f },         // Rainbow Ridge (the waterfall's)
+            new[] { 0f, 0.4f, 0.7f, 0.9f, 1f },                                      // Daylight Lab
+            new[] { 0f, 0.4f, 0.7f, 1f },                                            // Glacier Ice
+            new[] { 0f, 0.35f, 0.65f, 0.85f, 1f },                                   // Ultraviolet
+        };
+        private static readonly int[][][] K3DStyleStopRgb =
+        {
+            new[] { new[] { 10, 40, 110 }, new[] { 0, 110, 255 }, new[] { 0, 210, 255 }, new[] { 160, 240, 255 }, new[] { 255, 255, 255 } },
+            new[] { new[] { 20, 60, 140 }, new[] { 0, 160, 255 }, new[] { 90, 225, 255 }, new[] { 200, 250, 255 }, new[] { 255, 255, 255 } },
+            new[] { new[] { 0, 0, 120 }, new[] { 0, 0, 255 }, new[] { 0, 255, 255 }, new[] { 0, 255, 0 }, new[] { 255, 255, 0 }, new[] { 255, 0, 0 }, new[] { 255, 0, 255 }, new[] { 192, 124, 255 } },
+            new[] { new[] { 30, 90, 200 }, new[] { 0, 170, 120 }, new[] { 240, 190, 0 }, new[] { 245, 110, 0 }, new[] { 220, 0, 40 } },
+            new[] { new[] { 25, 70, 120 }, new[] { 70, 170, 220 }, new[] { 170, 235, 255 }, new[] { 255, 255, 255 } },
+            new[] { new[] { 45, 0, 110 }, new[] { 140, 0, 255 }, new[] { 255, 0, 200 }, new[] { 255, 120, 255 }, new[] { 190, 250, 255 } },
+        };
+        // backdrop top, backdrop bottom, ridge fill, single line colour (when the gradient is off), fill alpha
+        private static readonly int[][] K3DStyleBackdrop =
+        {
+            new[] { 0x0e, 0x1b, 0x29, 0x05, 0x0b, 0x13, 0x08, 0x12, 0x1d, 0x7f, 0xb0, 0xcc, 235 },
+            new[] { 0x0a, 0x08, 0x14, 0x05, 0x04, 0x0a, 0x0a, 0x0d, 0x18, 0x9f, 0xdc, 0xff, 140 },
+            new[] { 0x0a, 0x0a, 0x18, 0x04, 0x04, 0x0c, 0x07, 0x07, 0x12, 0x7f, 0xb0, 0xcc, 235 },
+            new[] { 0xf2, 0xf6, 0xfa, 0xd8, 0xe4, 0xee, 0xe8, 0xf0, 0xf6, 0x0b, 0x4f, 0x9e, 235 },
+            new[] { 0x0a, 0x1e, 0x2e, 0x05, 0x10, 0x1c, 0x08, 0x18, 0x26, 0xa8, 0xe2, 0xff, 235 },
+            new[] { 0x16, 0x06, 0x2c, 0x08, 0x03, 0x16, 0x10, 0x05, 0x20, 0xd8, 0x8c, 0xff, 235 },
+        };
+        private static RawColor4 k3dColour(int[] rgb, int at, float alpha)
+        {
+            return new RawColor4(rgb[at] / 255f, rgb[at + 1] / 255f, rgb[at + 2] / 255f, alpha);
+        }
 
         private class K3DTrace { public PathGeometry Geometry; }
         private class K3DStack
@@ -244,7 +332,9 @@ namespace Thetis
             }
 
             int low = rx == 1 ? rx_display_low : rx2_display_low, high = rx == 1 ? rx_display_high : rx2_display_high;
-            string key = W + "/" + H + "/" + low + "/" + high + "/" + grid_max + "/" + grid_min + "/" + local_mox + "/" + decimation;
+            string key = W + "/" + H + "/" + low + "/" + high + "/" + grid_max + "/" + grid_min + "/" + local_mox + "/" + decimation
+                         + "/" + _kainos3DStyle + "/" + Kainos3DDepth + "/" + Kainos3DFade + "/" + Kainos3DPeak + "/" + Kainos3DValley
+                         + "/" + Kainos3DColourStart + "/" + Kainos3DColourEnd + "/" + Kainos3DWaterfallColours;
             if (key != st.Key || st.GeometryFactory != _d2dFactory || (st.ImageOwner != null && st.ImageOwner != _d2dRenderTarget))
             {
                 k3dClear(st);
@@ -257,6 +347,21 @@ namespace Thetis
             if (now - st.LastTakenMs >= 1000 / Math.Max(1, Kainos3DRate))
             {
                 st.LastTakenMs = now;
+                // the waterfall's levels for this receiver (its AGC levels when waterfall AGC is on): the
+                // style's peak/valley shaping and colour range are measured from them
+                float wfLow, wfHigh;
+                if (rx == 1)
+                {
+                    wfHigh = waterfall_high_threshold;
+                    wfLow = rx1_waterfall_agc && !m_bRX1_spectrum_thresholds ? _RX1waterfallPreviousMinValue - m_fWaterfallAGCOffsetRX1 : waterfall_low_threshold;
+                }
+                else
+                {
+                    wfHigh = rx2_waterfall_high_threshold;
+                    wfLow = rx2_waterfall_agc && !m_bRX2_spectrum_thresholds ? _RX2waterfallPreviousMinValue - m_fWaterfallAGCOffsetRX2 : rx2_waterfall_low_threshold;
+                }
+                if (wfHigh - wfLow < 5) wfHigh = wfLow + 5;
+                float peakScale = Kainos3DPeak / 100f, valleyDb = Kainos3DValley;
                 PathGeometry g = new PathGeometry(_d2dFactory);
                 using (GeometrySink sink = g.Open())
                 {
@@ -270,6 +375,9 @@ namespace Thetis
                         int cnt = 0;
                         for (int j = Math.Max(0, i - 2); j <= Math.Min(nDecimatedWidth - 1, i + 2); j++) { sum += data[j]; if (data[j] > peak) peak = data[j]; cnt++; }
                         float v = 0.5f * (sum / cnt) + 0.5f * peak;
+                        // peak height stretches the stack's signals about the noise floor; valley level
+                        // lifts or drops that floor (the live trace in front is Thetis's own, untouched)
+                        v = wfLow + valleyDb + (v + fOffset - wfLow) * peakScale - fOffset;
                         float y = (grid_max - (v + fOffset)) * dbmToPixel;
                         if (y > H) y = H;
                         sink.AddLine(new RawVector2(i * decimation, y));
@@ -280,22 +388,11 @@ namespace Thetis
                 }
                 st.Traces.Insert(0, new K3DTrace { Geometry = g });
                 while (st.Traces.Count > Math.Max(2, Kainos3DDepth)) { st.Traces[st.Traces.Count - 1].Geometry?.Dispose(); st.Traces.RemoveAt(st.Traces.Count - 1); }
-                // the waterfall's levels for this receiver (its AGC levels when waterfall AGC is on)
-                float wfLow, wfHigh;
-                if (rx == 1)
-                {
-                    wfHigh = waterfall_high_threshold;
-                    wfLow = rx1_waterfall_agc && !m_bRX1_spectrum_thresholds ? _RX1waterfallPreviousMinValue - m_fWaterfallAGCOffsetRX1 : waterfall_low_threshold;
-                }
-                else
-                {
-                    wfHigh = rx2_waterfall_high_threshold;
-                    wfLow = rx2_waterfall_agc && !m_bRX2_spectrum_thresholds ? _RX2waterfallPreviousMinValue - m_fWaterfallAGCOffsetRX2 : rx2_waterfall_low_threshold;
-                }
-                if (wfHigh - wfLow < 5) wfHigh = wfLow + 5;
-                k3dRender(st, W, H, (grid_max - wfLow) * dbmToPixel, (grid_max - wfHigh) * dbmToPixel);
+                // colour start/end: the slice of the waterfall colour range the gradient is spread over
+                float cLow = wfLow + (wfHigh - wfLow) * Kainos3DColourStart / 100f;
+                float cHigh = wfLow + (wfHigh - wfLow) * Math.Max(Kainos3DColourStart + 5, Kainos3DColourEnd) / 100f;
+                k3dRender(st, W, H, (grid_max - cLow) * dbmToPixel, (grid_max - cHigh) * dbmToPixel);
             }
-
         }
 
         // every frame, first thing in the panadapter (before Thetis's grid, filter shading and VFO / TX lines, so
@@ -308,24 +405,21 @@ namespace Thetis
             if (st.Image == null || st.ImageOwner != _d2dRenderTarget) return;
             using (SharpDX.Direct2D1.Bitmap b = st.Image.Bitmap)
                 _d2dRenderTarget.DrawBitmap(b, new RawRectangleF(0, nVerticalShift, W, nVerticalShift + H), 1f, BitmapInterpolationMode.NearestNeighbor);
-            // the stack's navy fill hides the backdrop's logo: put the logo back over it (it's faint, and the grid,
-            // filter and trace still go on top)
-            drawKainosBackdropLogo(W, H, nVerticalShift);
+            // the stack's fill hides the backdrop's logo: put it back over the styles that carry it
+            if (_kainos3DStyle == 0 || _kainos3DStyle == 2) drawKainosBackdropLogo(W, H, nVerticalShift);
         }
 
         private static GradientStop[] k3dStops()
         {
-            GradientStop[] g = new GradientStop[K3DStopPos.Length];
+            float[] pos = K3DStyleStopPos[_kainos3DStyle];
+            int[][] rgb = K3DStyleStopRgb[_kainos3DStyle];
+            GradientStop[] g = new GradientStop[pos.Length];
             for (int i = 0; i < g.Length; i++)
-                g[i] = new GradientStop { Position = K3DStopPos[i], Color = new RawColor4(K3DStopRgb[i, 0] / 255f, K3DStopRgb[i, 1] / 255f, K3DStopRgb[i, 2] / 255f, 1f) };
+                g[i] = new GradientStop { Position = pos[i], Color = k3dColour(rgb[i], 0, 1f) };
             return g;
         }
 
         // draw the stack, back to front, into the offscreen image; the newest kept trace sits one step behind the live one
-        // the waterfall's "enhanced" colours, from its low level (0) to its high level (1); a dim blue at the bottom
-        // instead of the waterfall's background, so the noise floor's lines still show
-        private static readonly float[] K3DStopPos = { 0f, 2f / 9, 3f / 9, 4f / 9, 5f / 9, 7f / 9, 8f / 9, 1f };
-        private static readonly int[,] K3DStopRgb = { { 0, 0, 120 }, { 0, 0, 255 }, { 0, 255, 255 }, { 0, 255, 0 }, { 255, 255, 0 }, { 255, 0, 0 }, { 255, 0, 255 }, { 192, 124, 255 } };
 
         private static void k3dRender(K3DStack st, int W, int H, float yLow, float yHigh)
         {
@@ -335,12 +429,14 @@ namespace Thetis
                 st.ImageOwner = _d2dRenderTarget;
             }
             BitmapRenderTarget rt = st.Image;
-            // filled with the background: the Kainos navy over the Kainos backdrop, else Thetis's background colour
+            // filled with the style's ridge colour (Boston's is translucent, so the ship shows through the
+            // stack); with the Kainos backdrop off, Thetis's background colour as before
+            int[] styleBg = K3DStyleBackdrop[_kainos3DStyle];
             SharpDX.Color4 bgc = m_cDX2_display_background_clear_colour;
             RawColor4 fillColour = KainosBackdrop && console != null && console.KainosLayout
-                ? new RawColor4(0x08 / 255f, 0x12 / 255f, 0x1d / 255f, 0.92f) : new RawColor4(bgc.Red, bgc.Green, bgc.Blue, 0.92f);
+                ? k3dColour(styleBg, 6, styleBg[12] / 255f) : new RawColor4(bgc.Red, bgc.Green, bgc.Blue, 0.92f);
             using (SolidColorBrush fill = new SolidColorBrush(rt, fillColour))
-            using (SolidColorBrush line = new SolidColorBrush(rt, new RawColor4(0x7f / 255f, 0xb0 / 255f, 0xcc / 255f, 1f)))
+            using (SolidColorBrush line = new SolidColorBrush(rt, k3dColour(styleBg, 9, 1f)))
             using (GradientStopCollection stops = new GradientStopCollection(rt, k3dStops(), ExtendMode.Clamp))
             using (LinearGradientBrush rainbow = new LinearGradientBrush(rt, new LinearGradientBrushProperties { StartPoint = new RawVector2(0, yLow), EndPoint = new RawVector2(0, yHigh) }, stops))
             {
@@ -355,7 +451,7 @@ namespace Thetis
                     rt.FillGeometry(st.Traces[k].Geometry, fill);
                     // fading into the distance; the gradient moves with the trace (the transform applies to brushes
                     // too), so each line is coloured by its own levels
-                    float fade = 1 - depth * 0.85f;
+                    float fade = 1 - depth * 0.85f * (Kainos3DFade / 100f);     // the style's fade adjustment
                     if (Kainos3DWaterfallColours)
                     {
                         rainbow.Opacity = 0.85f * fade;
@@ -363,7 +459,7 @@ namespace Thetis
                     }
                     else
                     {
-                        line.Color = new RawColor4(0x7f / 255f, 0xb0 / 255f, 0xcc / 255f, 0.67f * (1 - depth * 0.9f));    // Kainos ice
+                        line.Color = k3dColour(styleBg, 9, 0.67f * fade);    // the style's single line colour
                         rt.DrawGeometry(st.Traces[k].Geometry, line, 1f);
                     }
                 }
@@ -399,21 +495,56 @@ namespace Thetis
             return logo;
         }
 
+        // the Boston Spaceship picture, made once per render target (like the logo)
+        private static SharpDX.Direct2D1.Bitmap _kbShip;
+        private static RenderTarget _kbShipOwner;
+
+        private static void drawKainosShip(int W, int H, int nVerticalShift)
+        {
+            if (_kbShip == null || _kbShipOwner != _d2dRenderTarget)
+            {
+                if (_kbShip != null) { _kbShip.Dispose(); _kbShip = null; }
+                try
+                {
+                    using (System.Drawing.Bitmap ship = Properties.Resources.kainos_boston_spaceship)
+                        _kbShip = SDXBitmapFromSysBitmap(_d2dRenderTarget, ship);
+                    _kbShipOwner = _d2dRenderTarget;
+                }
+                catch { _kbShip = null; }
+            }
+            if (_kbShip == null) return;
+            // the whole picture, covering the panadapter (cropped, never stretched), drifting very slowly
+            // so the flames feel alive; one scaled bitmap a frame, no extra cost worth measuring
+            float iw = _kbShip.PixelSize.Width, ih = _kbShip.PixelSize.Height;
+            float scale = Math.Max(W / iw, H / ih) * 1.06f;
+            float w = iw * scale, h = ih * scale;
+            double t = _k3dClock.ElapsedMilliseconds / 1000.0;
+            float x = (W - w) / 2 + (float)Math.Sin(t / 14.0) * W * 0.012f;
+            float y = nVerticalShift + (H - h) / 2 + (float)Math.Cos(t / 19.0) * H * 0.015f;
+            _d2dRenderTarget.DrawBitmap(_kbShip, new RawRectangleF(x, y, x + w, y + h), 1f, BitmapInterpolationMode.Linear);
+            // a light dark grade so grid, labels and traces stay crisp over the bright flames
+            using (SolidColorBrush grade = new SolidColorBrush(_d2dRenderTarget, new RawColor4(0.02f, 0.03f, 0.06f, 0.28f)))
+                _d2dRenderTarget.FillRectangle(new RawRectangleF(0, nVerticalShift, W, nVerticalShift + H), grade);
+        }
+
         private static void drawKainosBackdrop(int W, int H, int nVerticalShift)
         {
             if (!KainosBackdrop || console == null || !console.KainosLayout || _d2dRenderTarget == null || W <= 0 || H <= 0) return;
 
-            // navy, a little lighter at the top
+            if (Kainos3D && _kainos3DStyle == Kainos3DStyleBoston) { drawKainosShip(W, H, nVerticalShift); return; }
+
+            // the style's backdrop (the Kainos navy while 3D is off), a little lighter at the top
+            int[] styleBg = K3DStyleBackdrop[Kainos3D ? _kainos3DStyle : 0];
             RawRectangleF r = new RawRectangleF(0, nVerticalShift, W, nVerticalShift + H);
             using (GradientStopCollection stops = new GradientStopCollection(_d2dRenderTarget, new[]
                    {
-                       new GradientStop { Position = 0f, Color = new RawColor4(0x0e / 255f, 0x1b / 255f, 0x29 / 255f, 1f) },
-                       new GradientStop { Position = 1f, Color = new RawColor4(0x05 / 255f, 0x0b / 255f, 0x13 / 255f, 1f) },
+                       new GradientStop { Position = 0f, Color = k3dColour(styleBg, 0, 1f) },
+                       new GradientStop { Position = 1f, Color = k3dColour(styleBg, 3, 1f) },
                    }))
             using (LinearGradientBrush bg = new LinearGradientBrush(_d2dRenderTarget, new LinearGradientBrushProperties { StartPoint = new RawVector2(0, r.Top), EndPoint = new RawVector2(0, r.Bottom) }, stops))
                 _d2dRenderTarget.FillRectangle(r, bg);
 
-            drawKainosBackdropLogo(W, H, nVerticalShift);
+            if (!Kainos3D || _kainos3DStyle == 0 || _kainos3DStyle == 2) drawKainosBackdropLogo(W, H, nVerticalShift);
         }
 
         // the faint logo, centred on the panadapter
