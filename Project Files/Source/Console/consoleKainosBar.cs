@@ -134,7 +134,8 @@ namespace Thetis
         }
 
         // ---- the 3D stacked-trace panadapter: its settings, saved with the options (a hidden Setup box) ----
-        // "on=1;depth=40;rate=10;height=35"
+        // "on=1;depth=40;rate=10;height=35;colours=1;style=1;p0=40,85,100,0,0,100;p1=..." where pN is style
+        // N's depth,fade,peak,valley,colour-start,colour-end (displayKainos.cs). Older strings still load.
         public string Kainos3DSettings = "";
 
         internal void Kainos3DLoad()
@@ -143,7 +144,9 @@ namespace Thetis
             {
                 string[] p = kv.Split('=');
                 int v;
-                if (p.Length != 2 || !int.TryParse(p[1], out v)) continue;
+                if (p.Length != 2) continue;
+                bool numeric = int.TryParse(p[1], out v);
+                if (!numeric && !(p[0].Length == 2 && p[0][0] == 'p')) continue;
                 switch (p[0])
                 {
                     case "on": Display.Kainos3D = v == 1; break;
@@ -151,15 +154,36 @@ namespace Thetis
                     case "rate": Display.Kainos3DRate = Math.Max(1, Math.Min(30, v)); break;
                     case "height": Display.Kainos3DHeight = Math.Max(10, Math.Min(80, v)) / 100f; break;
                     case "colours": Display.Kainos3DWaterfallColours = v == 1; break;
+                    case "style": Display.Kainos3DStyle = v; break;
+                }
+                // per-style adjustments, p0..p5 (not a plain number, so handled beside the switch)
+                if (p[0].Length == 2 && p[0][0] == 'p' && p[0][1] >= '0' && p[0][1] < '0' + Display.Kainos3DStyleCount)
+                {
+                    string[] a = p[1].Split(',');
+                    int n = p[0][1] - '0', x;
+                    if (a.Length == 6)
+                    {
+                        if (int.TryParse(a[0], out x)) Display.Kainos3DStyleDepth[n] = Math.Max(5, Math.Min(100, x));
+                        if (int.TryParse(a[1], out x)) Display.Kainos3DStyleFade[n] = Math.Max(0, Math.Min(100, x));
+                        if (int.TryParse(a[2], out x)) Display.Kainos3DStylePeak[n] = Math.Max(25, Math.Min(250, x));
+                        if (int.TryParse(a[3], out x)) Display.Kainos3DStyleValley[n] = Math.Max(-30, Math.Min(30, x));
+                        if (int.TryParse(a[4], out x)) Display.Kainos3DStyleColourStart[n] = Math.Max(0, Math.Min(90, x));
+                        if (int.TryParse(a[5], out x)) Display.Kainos3DStyleColourEnd[n] = Math.Max(10, Math.Min(100, x));
+                    }
                 }
             }
             if (_kb3D != null) _kb3D.Invalidate();
         }
 
-        private void kainos3DSave()
+        internal void kainos3DSave()
         {
             Kainos3DSettings = "on=" + (Display.Kainos3D ? 1 : 0) + ";depth=" + Display.Kainos3DDepth + ";rate=" + Display.Kainos3DRate
-                               + ";height=" + (int)Math.Round(Display.Kainos3DHeight * 100) + ";colours=" + (Display.Kainos3DWaterfallColours ? 1 : 0);
+                               + ";height=" + (int)Math.Round(Display.Kainos3DHeight * 100) + ";colours=" + (Display.Kainos3DWaterfallColours ? 1 : 0)
+                               + ";style=" + Display.Kainos3DStyle;
+            for (int n = 0; n < Display.Kainos3DStyleCount; n++)
+                Kainos3DSettings += ";p" + n + "=" + Display.Kainos3DStyleDepth[n] + "," + Display.Kainos3DStyleFade[n] + ","
+                                   + Display.Kainos3DStylePeak[n] + "," + Display.Kainos3DStyleValley[n] + ","
+                                   + Display.Kainos3DStyleColourStart[n] + "," + Display.Kainos3DStyleColourEnd[n];
             KainosSettingsChanged?.Invoke(this, EventArgs.Empty);
             if (_kb3D != null) _kb3D.Invalidate();
         }
@@ -167,33 +191,50 @@ namespace Thetis
         private void kainos3DMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip { Renderer = new KainosToolStripRenderer(), BackColor = KainosUI.Raised, ForeColor = KainosUI.Text, ShowImageMargin = false, ShowCheckMargin = true };
+            // a titled submenu of ticked choices (the menu stays short enough to read at a glance)
             Action<string, int[], Func<int>, Action<int>, string> group = (title, values, get, set, unit) =>
             {
-                ToolStripMenuItem head = new ToolStripMenuItem(title) { Enabled = false };
-                menu.Items.Add(head);
+                ToolStripMenuItem sub = new ToolStripMenuItem(title) { ForeColor = KainosUI.Text };
                 foreach (int v in values)
                 {
                     int value = v;
-                    ToolStripMenuItem it = new ToolStripMenuItem("   " + v + unit) { Checked = get() == v, ForeColor = KainosUI.Text };
+                    ToolStripMenuItem it = new ToolStripMenuItem(v + unit) { Checked = get() == v, ForeColor = KainosUI.Text };
                     it.Click += (s, e) => { set(value); kainos3DSave(); };
-                    menu.Items.Add(it);
+                    sub.DropDownItems.Add(it);
                 }
+                menu.Items.Add(sub);
             };
-            menu.Items.Add(new ToolStripMenuItem("3D stacked-trace panadapter (experimental)") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem("3D stacked-trace panadapter") { Enabled = false });
             menu.Items.Add(new ToolStripSeparator());
-            group("Depth", new[] { 20, 40, 60, 80 }, () => Display.Kainos3DDepth, v => Display.Kainos3DDepth = v, " traces");
+            ToolStripMenuItem styleMenu = new ToolStripMenuItem("Style") { ForeColor = KainosUI.Text };
+            for (int n = 0; n < Display.Kainos3DStyleCount; n++)
+            {
+                int style = n;
+                ToolStripMenuItem it = new ToolStripMenuItem(Display.Kainos3DStyleNames[n])
+                    { Checked = Display.Kainos3DStyle == n, ForeColor = KainosUI.Text };
+                it.Click += (s, e) => { Display.Kainos3DStyle = style; Display.Kainos3D = true; kainos3DSave(); };
+                styleMenu.DropDownItems.Add(it);
+            }
+            menu.Items.Add(styleMenu);
             menu.Items.Add(new ToolStripSeparator());
+            // these adjust the style in use, and are remembered for that style alone
+            group("Depth", new[] { 20, 32, 40, 48, 60, 80 }, () => Display.Kainos3DDepth, v => Display.Kainos3DDepth = v, " traces");
+            group("Fade", new[] { 0, 40, 70, 85, 100 }, () => Display.Kainos3DFade, v => Display.Kainos3DFade = v, "%");
+            group("Peak height", new[] { 50, 75, 100, 125, 150, 200 }, () => Display.Kainos3DPeak, v => Display.Kainos3DPeak = v, "%");
+            group("Valley level", new[] { -15, -10, -5, 0, 5, 10, 15 }, () => Display.Kainos3DValley, v => Display.Kainos3DValley = v, " dB");
+            group("Colour starts", new[] { 0, 10, 20, 30, 40 }, () => Display.Kainos3DColourStart, v => Display.Kainos3DColourStart = v, "%");
+            group("Colour ends", new[] { 60, 75, 90, 100 }, () => Display.Kainos3DColourEnd, v => Display.Kainos3DColourEnd = v, "%");
             group("Speed", new[] { 5, 10, 20 }, () => Display.Kainos3DRate, v => Display.Kainos3DRate = v, " a second");
-            menu.Items.Add(new ToolStripSeparator());
             group("Height", new[] { 25, 35, 50 }, () => (int)Math.Round(Display.Kainos3DHeight * 100), v => Display.Kainos3DHeight = v / 100f, "% of the panadapter");
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Colours") { Enabled = false });
-            ToolStripMenuItem wf = new ToolStripMenuItem("   Waterfall's (by strength)") { Checked = Display.Kainos3DWaterfallColours, ForeColor = KainosUI.Text };
+            ToolStripMenuItem colourMenu = new ToolStripMenuItem("Colours") { ForeColor = KainosUI.Text };
+            ToolStripMenuItem wf = new ToolStripMenuItem("Style gradient (by strength)") { Checked = Display.Kainos3DWaterfallColours, ForeColor = KainosUI.Text };
             wf.Click += (s, e) => { Display.Kainos3DWaterfallColours = true; kainos3DSave(); };
-            ToolStripMenuItem ice = new ToolStripMenuItem("   Kainos blue") { Checked = !Display.Kainos3DWaterfallColours, ForeColor = KainosUI.Text };
+            ToolStripMenuItem ice = new ToolStripMenuItem("Single line colour") { Checked = !Display.Kainos3DWaterfallColours, ForeColor = KainosUI.Text };
             ice.Click += (s, e) => { Display.Kainos3DWaterfallColours = false; kainos3DSave(); };
-            menu.Items.Add(wf);
-            menu.Items.Add(ice);
+            colourMenu.DropDownItems.Add(wf);
+            colourMenu.DropDownItems.Add(ice);
+            menu.Items.Add(colourMenu);
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
             menu.Show(Cursor.Position);
         }
